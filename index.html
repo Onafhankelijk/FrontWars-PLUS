@@ -22,21 +22,100 @@ let starts=[{x:3,y:7,owner:'you'},{x:20,y:7,owner:'ai'},{x:12,y:2,owner:'ai'},{x
 for(let s of starts){let i=index(s.x,s.y);cells[i].owner=s.owner;cells[i].troops=s.owner==='you'?35:25;for(let [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){let x=s.x+dx,y=s.y+dy;if(x>=0&&x<W&&y>=0&&y<H&&cells[index(x,y)].owner!=='water'){cells[index(x,y)].owner=s.owner;cells[index(x,y)].troops=s.owner==='you'?8:6}}}
 cells[index(3,7)].building='city';cells[index(20,7)].building='city';selected=index(3,7)}
 function note(s){logs.unshift(s);logs=logs.slice(0,8);document.getElementById('log').innerHTML=logs.map(x=>'<div>'+x+'</div>').join('')}
-function draw(){let w=cv.width/W,h=cv.height/H;cx.clearRect(0,0,cv.width,cv.height);for(let i=0;i<cells.length;i++){let t=cells[i],x=t.x*w,y=t.y*h;if(t.owner==='water'){cx.fillStyle='#153246';cx.fillRect(x,y,w,h);continue}cx.fillStyle=t.owner==='you'?'#327db8':t.owner==='ai'?'#b84d50':'#75828c';cx.fillRect(x+1.5,y+1.5,w-3,h-3);cx.strokeStyle='#142333';cx.lineWidth=1.5;cx.strokeRect(x+1.5,y+1.5,w-3,h-3);if(t.building){cx.fillStyle='#f2d17d';cx.font='bold 17px system-ui';cx.textAlign='center';cx.fillText(t.building==='city'?'⌂':t.building==='factory'?'▦':'⚓',x+w/2,y+h/2-3)}if(t.troops>0){cx.fillStyle='white';cx.font='bold 13px system-ui';cx.textAlign='center';cx.fillText(Math.floor(t.troops),x+w/2,y+h/2+14)}if(i===selected){cx.strokeStyle='#ffe18a';cx.lineWidth=4;cx.strokeRect(x+3,y+3,w-6,h-6)}if(i===target){cx.strokeStyle='#fff';cx.lineWidth=3;cx.strokeRect(x+6,y+6,w-12,h-12)}}}
-function render(){document.getElementById('gold').textContent=Math.floor(gold);document.getElementById('troops').textContent=Math.floor(cells.filter(c=>c.owner==='you').reduce((n,c)=>n+c.troops,0));document.getElementById('land').textContent=cells.filter(c=>c.owner==='you').length;let t=cells[selected];document.getElementById('info').innerHTML=t?'<div class="country">'+(t.building?({city:'Stad',factory:'Fabriek',port:'Haven'}[t.building]):'Gebied')+'</div><div class="muted">'+(t.owner==='you'?'Jouw rijk':t.owner==='ai'?'Rivalen':'Neutraal')+'</div><div class="tiles"><div class="tile"><small>Troepen</small><b>'+Math.floor(t.troops)+'</b></div><div class="tile"><small>Gebouw</small><b>'+(t.building||'Geen')+'</b></div></div>':'Selecteer een gebied.';draw()}
+function draw(){
+ let w=cv.width/W,h=cv.height/H;cx.clearRect(0,0,cv.width,cv.height);
+ for(let i=0;i<cells.length;i++){
+  let t=cells[i],x=t.x*w,y=t.y*h;
+  if(t.owner==='water'){cx.fillStyle='#153246';cx.fillRect(x,y,w,h);continue}
+  cx.fillStyle=t.owner==='you'?'#327db8':t.owner==='ai'?'#b84d50':'#75828c';
+  cx.fillRect(x+1,y+1,w-2,h-2);
+  cx.strokeStyle='#142333';cx.lineWidth=1;cx.strokeRect(x+1,y+1,w-2,h-2);
+  let edge=t.owner==='you'?'#8ed0ff':t.owner==='ai'?'#ff9b9d':'#b9c3ca';
+  let n=[[t.x,t.y-1],[t.x+1,t.y],[t.x,t.y+1],[t.x-1,t.y]];
+  for(let k=0;k<4;k++){
+   let [nx,ny]=n[k],different=nx<0||ny<0||nx>=W||ny>=H||cells[index(nx,ny)].owner!==t.owner;
+   if(different){cx.strokeStyle=edge;cx.globalAlpha=.92;cx.lineWidth=2.5;cx.beginPath();if(k===0){cx.moveTo(x,y);cx.lineTo(x+w,y)}else if(k===1){cx.moveTo(x+w,y);cx.lineTo(x+w,y+h)}else if(k===2){cx.moveTo(x,y+h);cx.lineTo(x+w,y+h)}else{cx.moveTo(x,y);cx.lineTo(x,y+h)}cx.stroke();cx.globalAlpha=1}
+  }
+  if(t.building){cx.fillStyle='#f2d17d';cx.font='bold 17px system-ui';cx.textAlign='center';cx.fillText(t.building==='city'?'⌂':t.building==='factory'?'▦':'⚓',x+w/2,y+h/2-5)}
+  if(t.troops>0){
+   let label=Math.floor(t.troops).toLocaleString('nl-NL');
+   cx.font='bold 12px system-ui';cx.textAlign='center';let tw=cx.measureText(label).width+10;
+   cx.fillStyle='rgba(8,18,29,.78)';cx.beginPath();cx.roundRect(x+w/2-tw/2,y+h/2+2,tw,17,5);cx.fill();
+   cx.fillStyle='#fff';cx.fillText(label,x+w/2,y+h/2+15);
+  }
+  if(i===selected){cx.strokeStyle='#ffe18a';cx.lineWidth=4;cx.strokeRect(x+3,y+3,w-6,h-6)}
+  if(i===target){cx.strokeStyle='#fff';cx.lineWidth=3;cx.setLineDash([5,4]);cx.strokeRect(x+6,y+6,w-12,h-12);cx.setLineDash([])}
+ }
+ if(battle){
+  const a=cells[battle.from],b=cells[battle.to],p=Math.min(1,battle.elapsed/battle.duration);
+  const sx=(a.x+.5)*w,sy=(a.y+.5)*h,ex=(b.x+.5)*w,ey=(b.y+.5)*h;
+  const color=battle.owner==='you'?'#8ed0ff':'#ff9999';
+  cx.save();cx.lineCap='round';cx.strokeStyle=color;cx.globalAlpha=.24;cx.lineWidth=12;cx.beginPath();cx.moveTo(sx,sy);cx.lineTo(ex,ey);cx.stroke();
+  cx.globalAlpha=.95;cx.lineWidth=3;cx.setLineDash([10,7]);cx.lineDashOffset=-performance.now()*.035;cx.beginPath();cx.moveTo(sx,sy);cx.lineTo(ex,ey);cx.stroke();cx.setLineDash([]);
+  const mx=sx+(ex-sx)*p,my=sy+(ey-sy)*p;
+  for(let j=0;j<3;j++){let q=Math.max(0,p-(j*.055));let ux=sx+(ex-sx)*q,uy=sy+(ey-sy)*q;cx.fillStyle=color;cx.beginPath();cx.arc(ux,uy+(j-1)*5,5,0,Math.PI*2);cx.fill();cx.strokeStyle='#142333';cx.lineWidth=1.5;cx.stroke()}
+  cx.translate(mx,my);cx.rotate(Math.atan2(ey-sy,ex-sx));cx.fillStyle='#fff';cx.beginPath();cx.moveTo(10,0);cx.lineTo(-5,-7);cx.lineTo(-2,0);cx.lineTo(-5,7);cx.closePath();cx.fill();cx.restore();
+  const pulse=12+Math.sin(performance.now()*.012)*4;cx.strokeStyle=color;cx.lineWidth=4;cx.beginPath();cx.arc(ex,ey,pulse,0,Math.PI*2);cx.stroke();
+  cx.fillStyle='#fff';cx.font='bold 12px system-ui';cx.textAlign='center';cx.fillText('AANVAL',mx,my-18);
+ }
+}function render(){document.getElementById('gold').textContent=Math.floor(gold);document.getElementById('troops').textContent=Math.floor(cells.filter(c=>c.owner==='you').reduce((n,c)=>n+c.troops,0));document.getElementById('land').textContent=cells.filter(c=>c.owner==='you').length;let t=cells[selected];document.getElementById('info').innerHTML=t?'<div class="country">'+(t.building?({city:'Stad',factory:'Fabriek',port:'Haven'}[t.building]):'Gebied')+'</div><div class="muted">'+(t.owner==='you'?'Jouw rijk':t.owner==='ai'?'Rivalen':'Neutraal')+'</div><div class="tiles"><div class="tile"><small>Troepen</small><b>'+Math.floor(t.troops)+'</b></div><div class="tile"><small>Gebouw</small><b>'+(t.building||'Geen')+'</b></div></div>':'Selecteer een gebied.';draw()}
 function pick(i){if(!running||cells[i].owner==='water')return;if(selected>=0&&cells[selected].owner==='you'&&i!==selected&&around(selected).includes(i)){target=i;document.getElementById('mapinfo').textContent='Doel geselecteerd · klik op aanvallen / innemen';}else{selected=i;target=-1;document.getElementById('mapinfo').textContent='Geselecteerd gebied'}render()}
 cv.addEventListener('click',e=>{let r=cv.getBoundingClientRect(),x=(e.clientX-r.left)*cv.width/r.width,y=(e.clientY-r.top)*cv.height/r.height;let i=Math.floor(y/(cv.height/H))*W+Math.floor(x/(cv.width/W));if(i>=0&&i<cells.length)pick(i)});
-function send(){if(selected<0||cells[selected].owner!=='you')return alert('Selecteer eerst een eigen gebied.');if(target<0)return alert('Klik eerst op een aangrenzend gebied op de kaart.');let from=cells[selected],to=cells[target];if(to.owner==='you')return alert('Dat gebied is al van jou.');let amount=Math.max(1,Math.floor(from.troops*Number(document.getElementById('ratio').value)/100));if(amount>=from.troops)amount=Math.max(1,from.troops-1);if(from.troops<2)return alert('Je hebt meer troepen nodig.');from.troops-=amount;if(to.owner==='neutral'){to.owner='you';to.troops=amount;note('Je hebt een neutraal gebied ingenomen.')}else if(amount>to.troops){to.owner='you';to.troops=amount-to.troops;to.building='';note('Je hebt een gebied van de rivalen veroverd!')}else{to.troops-=amount;note('De aanval is afgeslagen.')}selected=target;target=-1;render();checkWin()}
+function beginBattle(fromIndex,toIndex,amount,owner){
+ battle={from:fromIndex,to:toIndex,amount,owner,elapsed:0,duration:1150};
+ note((owner==='you'?'Jouw troepen':'Rivalen')+' trekken op naar een aangrenzend gebied.');
+}
+function finishBattle(){
+ if(!battle)return;
+ const b=battle,from=cells[b.from],to=cells[b.to],previousOwner=to.owner;battle=null;
+ if(b.amount>to.troops){
+  to.owner=b.owner;to.troops=b.amount-to.troops;
+  if(previousOwner!==b.owner)to.building='';
+  note(b.owner==='you'?'Gebied veroverd! De grens is verschoven.':'Een rivaal heeft een gebied ingenomen.');
+ }else{
+  to.troops=Math.max(0,to.troops-b.amount);
+  note(b.owner==='you'?'Aanval afgeslagen. Het gebied blijft in handen van de verdediger.':'Je verdediging heeft de aanval afgeslagen.');
+ }
+ if(b.owner==='you'){selected=b.to;target=-1;document.getElementById('mapinfo').textContent='Gevecht afgerond · front bijgewerkt'}
+ checkWin();render();
+}
+function send(){
+ if(battle)return alert('Er is al een aanval onderweg.');
+ if(selected<0||cells[selected].owner!=='you')return alert('Selecteer eerst een eigen gebied.');
+ if(target<0)return alert('Klik eerst op een aangrenzend gebied op de kaart.');
+ let from=cells[selected],to=cells[target];
+ if(to.owner==='you')return alert('Dat gebied is al van jou.');
+ let amount=Math.max(1,Math.floor(from.troops*Number(document.getElementById('ratio').value)/100));
+ if(amount>=from.troops)amount=Math.max(1,from.troops-1);
+ if(from.troops<2)return alert('Je hebt meer troepen nodig.');
+ from.troops-=amount;beginBattle(selected,target,amount,'you');render();
+}
 function recruit(){let t=cells[selected];if(!t||t.owner!=='you')return alert('Selecteer een eigen gebied.');if(gold<100)return alert('Niet genoeg goud.');gold-=100;t.troops+=20;note('20 extra troepen gerekruteerd.');render()}
 function touchesSea(i){let t=cells[i];return [[t.x-1,t.y],[t.x+1,t.y],[t.x,t.y-1],[t.x,t.y+1]].some(([x,y])=>x<0||y<0||x>=W||y>=H||cells[index(x,y)].owner==='water')}
 function build(type,cost){let t=cells[selected];if(!t||t.owner!=='you')return alert('Selecteer een eigen gebied.');if(t.building)return alert('Op dit gebied staat al een gebouw.');if(gold<cost)return alert('Niet genoeg goud.');if(type==='port'&&!touchesSea(selected))return alert('Een haven moet aan zee liggen.');gold-=cost;t.building=type;note(({city:'Stad gebouwd: meer troepen groeien aan.',factory:'Fabriek gebouwd: extra goudinkomsten.',port:'Haven gebouwd: extra inkomsten.'})[type]);render()}
 function upgrade(){let t=cells[selected];if(!t||t.owner!=='you'||!t.building)return alert('Selecteer een eigen gebied met een gebouw.');if(gold<150)return alert('Niet genoeg goud.');gold-=150;t.level++;note('Gebouw verbeterd naar niveau '+(t.level+1)+'.');render()}
-function ai(){let owned=cells.map((t,i)=>({t,i})).filter(v=>v.t.owner==='ai'&&v.t.troops>8);if(!owned.length)return;let source=owned[Math.floor(Math.random()*owned.length)],options=around(source.i).filter(i=>cells[i].owner!=='ai');if(options.length){let dest=cells[options[Math.floor(Math.random()*options.length)]];let force=Math.max(1,Math.floor(source.t.troops*.25));source.t.troops-=force;if(dest.owner==='neutral'){dest.owner='ai';dest.troops=force}else if(dest.owner==='you'){if(force>dest.troops){dest.owner='ai';dest.troops=force-dest.troops;dest.building=''}else dest.troops-=force}}}
-function tick(now){if(!running){requestAnimationFrame(tick);return}let dt=Math.min((now-last)/1000||0,1);last=now;if(!paused){let owned=cells.filter(c=>c.owner==='you');let income=1+owned.filter(c=>c.building==='factory').reduce((n,c)=>n+2*(c.level+1),0)+owned.filter(c=>c.building==='city').reduce((n,c)=>n+.6*(c.level+1),0)+owned.filter(c=>c.building==='port').reduce((n,c)=>n+1*(c.level+1),0);gold+=income*dt;for(let c of owned){if(c.building==='city')c.troops+=.18*dt}aiClock+=dt;if(aiClock>5){aiClock=0;ai()}render()}requestAnimationFrame(tick)}
+function ai(){
+ if(battle)return;
+ let owned=cells.map((t,i)=>({t,i})).filter(v=>v.t.owner==='ai'&&v.t.troops>8);if(!owned.length)return;
+ let source=owned[Math.floor(Math.random()*owned.length)],options=around(source.i).filter(i=>cells[i].owner!=='ai');
+ if(options.length){let dest=options[Math.floor(Math.random()*options.length)],force=Math.max(1,Math.floor(source.t.troops*.25));source.t.troops-=force;beginBattle(source.i,dest,force,'ai')}
+}
+function tick(now){
+ if(!running){requestAnimationFrame(tick);return}
+ let dt=Math.min((now-last)/1000||0,1);last=now;
+ if(!paused){
+  if(battle){battle.elapsed+=dt*1000;if(battle.elapsed>=battle.duration)finishBattle()}
+  let owned=cells.filter(c=>c.owner==='you');
+  let income=1+owned.filter(c=>c.building==='factory').reduce((n,c)=>n+2*(c.level+1),0)+owned.filter(c=>c.building==='city').reduce((n,c)=>n+.6*(c.level+1),0)+owned.filter(c=>c.building==='port').reduce((n,c)=>n+1*(c.level+1),0);
+  gold+=income*dt;for(let t of owned){if(t.building==='city')t.troops+=.18*dt}
+  aiClock+=dt;if(aiClock>5){aiClock=0;ai()}render();
+ }
+ requestAnimationFrame(tick)
+}
 function checkWin(){let aiCount=cells.filter(c=>c.owner==='ai').length,youCount=cells.filter(c=>c.owner==='you').length;if(!aiCount){note('Je hebt alle rivalen verslagen!');alert('Gewonnen!');running=false}else if(!youCount){note('Je rijk is verdwenen.');alert('Game over');running=false}}
-function start(){makeMap();gold=500;paused=false;running=true;logs=[];target=-1;document.getElementById('start').classList.add('hidden');document.getElementById('pause').textContent='Ⅱ Pauzeren';note('Match gestart. Breid uit en bouw je economie.');render();last=performance.now()}
-function save(){localStorage.setItem('fwplus-realtime',JSON.stringify({cells,selected,gold,logs}));note('Spel opgeslagen in deze browser.')}
-function resume(){try{let d=JSON.parse(localStorage.getItem('fwplus-realtime'));if(!d)throw 0;cells=d.cells;selected=d.selected;gold=d.gold;logs=d.logs||[];running=true;paused=false;document.getElementById('start').classList.add('hidden');render();last=performance.now()}catch(e){alert('Geen opgeslagen match gevonden.')}}
+function start(){makeMap();gold=500;paused=false;running=true;battle=null;logs=[];target=-1;document.getElementById('start').classList.add('hidden');document.getElementById('pause').textContent='Ⅱ Pauzeren';note('Match gestart. Breid uit en bouw je economie.');render();last=performance.now()}
+function save(){localStorage.setItem('fwplus-realtime',JSON.stringify({cells,selected,gold,logs,battle}));note('Spel opgeslagen in deze browser.')}
+function resume(){try{let d=JSON.parse(localStorage.getItem('fwplus-realtime'));if(!d)throw 0;cells=d.cells;selected=d.selected;gold=d.gold;logs=d.logs||[];battle=d.battle||null;target=-1;running=true;paused=false;document.getElementById('start').classList.add('hidden');render();last=performance.now()}catch(e){alert('Geen opgeslagen match gevonden.')}}
 document.getElementById('begin').onclick=start;document.getElementById('resume').onclick=resume;document.getElementById('send').onclick=send;document.getElementById('recruit').onclick=recruit;document.getElementById('upgrade').onclick=upgrade;document.getElementById('city').onclick=()=>build('city',250);document.getElementById('factory').onclick=()=>build('factory',200);document.getElementById('port').onclick=()=>build('port',200);document.getElementById('save').onclick=save;document.getElementById('pause').onclick=()=>{paused=!paused;document.getElementById('pause').textContent=paused?'▶ Hervatten':'Ⅱ Pauzeren'};document.getElementById('ratio').oninput=e=>document.getElementById('ratioText').textContent=e.target.value+'%';
 makeMap();draw();requestAnimationFrame(tick);
 </script></body></html>
