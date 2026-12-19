@@ -5,14 +5,14 @@
 </style></head><body>
 <header><div class="brand">✦ FRONTWARS PLUS<small>REALTIME TERRITORY STRATEGY</small></div><div class="stats"><span>💰 <b id="gold">500</b></span><span>🛡️ <b id="troops">0</b></span><span>🌍 <b id="land">0</b> gebieden</span></div></header>
 <main><div class="top"><div><div class="tag">SINGLEPLAYER · PROTOTYPE 0.3</div><h1>Breid je rijk uit.</h1><p>Klik op een aangrenzend gebied om uit te breiden of aan te vallen. Bouw om je economie te laten groeien.</p></div><button id="pause">Ⅱ Pauzeren</button></div>
-<div class="layout"><section class="card"><div class="bar"><b>WERELDKAART</b><span id="mapinfo">Selecteer je eigen gebied</span></div><canvas id="map" class="map" width="1000" height="640"></canvas><div class="foot">Blauw = jij · Rood = rivalen · Grijs = neutraal · Donkerblauw = zee</div></section>
+<div class="layout"><section class="card"><div class="bar"><b>WERELDKAART</b><span id="frontinfo">Frontlijnen · 0</span><span id="mapinfo">Selecteer je eigen gebied</span></div><canvas id="map" class="map" width="1000" height="640"></canvas><div class="foot">Blauw = jij · Rood = rivalen · Geel = frontlinie · Grijs = neutraal · Donkerblauw = zee</div></section>
 <aside class="side"><section class="card panel"><h3>GEBIED INFORMATIE</h3><div id="info" class="muted">Selecteer een gebied op de kaart.</div></section>
 <section class="card panel"><h3>LEGERS</h3><div class="muted">Hoeveel van je troepen stuur je op pad?</div><input id="ratio" class="range" type="range" min="10" max="100" step="5" value="60"><b id="ratioText">60%</b><div class="actions" style="margin-top:9px"><button id="send" class="wide primary">Gebied aanvallen / innemen</button><button id="recruit">＋ Troepen<br><small>100 goud</small></button><button id="upgrade">⬆ Gebouw<br><small>150 goud</small></button></div></section>
 <section class="card panel"><h3>BOUWEN</h3><div class="buildrow"><button id="city">🏙️ Stad<br><small>250 goud</small></button><button id="factory">🏭 Fabriek<br><small>200 goud</small></button><button id="port">⚓ Haven<br><small>200 goud</small></button></div><button id="save" style="margin-top:8px;width:100%">Opslaan</button></section>
 <section class="card panel"><h3>GEBEURTENISSEN</h3><div id="log" class="log"></div></section></aside></div></main>
 <div class="overlay" id="start"><div class="modal"><div class="tag">FRONTWARS PLUS</div><h1>Start een nieuwe match</h1><p>Begin met een klein gebied op een eigen wereldkaart. Breid uit, verzamel goud en bouw je rijk. Dit is een vroege singleplayer-prototype.</p><button class="primary" id="begin">Start match</button> <button id="resume">Verdergaan</button></div></div>
 <script>
-const W=25,H=16,cv=document.getElementById('map'),cx=cv.getContext('2d');let cells=[],selected=-1,target=-1,gold=500,paused=false,running=false,logs=[],last=0,aiClock=0;
+const W=25,H=16,cv=document.getElementById('map'),cx=cv.getContext('2d');let cells=[],selected=-1,target=-1,gold=500,paused=false,running=false,logs=[],last=0,aiClock=0,battle=null;
 const names=['North','West','East','South','Central','River','Hill','Coast','Lake','Forest','Valley','Stone'];
 function landAt(x,y){let v=Math.sin(x*.48)+Math.cos(y*.55)+Math.sin((x+y)*.27);return !(v<-.95||((x<3||x>21)&&(y<2||y>13)&&((x+y)%3===0)))}
 function index(x,y){return y*W+x}
@@ -47,22 +47,44 @@ function draw(){
   if(i===target){cx.strokeStyle='#fff';cx.lineWidth=3;cx.setLineDash([5,4]);cx.strokeRect(x+6,y+6,w-12,h-12);cx.setLineDash([])}
  }
  if(battle){
-  const a=cells[battle.from],b=cells[battle.to],p=Math.min(1,battle.elapsed/battle.duration);
+  const a=cells[battle.from],b=cells[battle.to],raw=Math.min(1,battle.elapsed/battle.duration),p=raw*raw*(3-2*raw);
   const sx=(a.x+.5)*w,sy=(a.y+.5)*h,ex=(b.x+.5)*w,ey=(b.y+.5)*h;
-  const color=battle.owner==='you'?'#8ed0ff':'#ff9999';
-  cx.save();cx.lineCap='round';cx.strokeStyle=color;cx.globalAlpha=.24;cx.lineWidth=12;cx.beginPath();cx.moveTo(sx,sy);cx.lineTo(ex,ey);cx.stroke();
-  cx.globalAlpha=.95;cx.lineWidth=3;cx.setLineDash([10,7]);cx.lineDashOffset=-performance.now()*.035;cx.beginPath();cx.moveTo(sx,sy);cx.lineTo(ex,ey);cx.stroke();cx.setLineDash([]);
-  const mx=sx+(ex-sx)*p,my=sy+(ey-sy)*p;
-  for(let j=0;j<3;j++){let q=Math.max(0,p-(j*.055));let ux=sx+(ex-sx)*q,uy=sy+(ey-sy)*q;cx.fillStyle=color;cx.beginPath();cx.arc(ux,uy+(j-1)*5,5,0,Math.PI*2);cx.fill();cx.strokeStyle='#142333';cx.lineWidth=1.5;cx.stroke()}
-  cx.translate(mx,my);cx.rotate(Math.atan2(ey-sy,ex-sx));cx.fillStyle='#fff';cx.beginPath();cx.moveTo(10,0);cx.lineTo(-5,-7);cx.lineTo(-2,0);cx.lineTo(-5,7);cx.closePath();cx.fill();cx.restore();
-  const pulse=12+Math.sin(performance.now()*.012)*4;cx.strokeStyle=color;cx.lineWidth=4;cx.beginPath();cx.arc(ex,ey,pulse,0,Math.PI*2);cx.stroke();
-  cx.fillStyle='#fff';cx.font='bold 12px system-ui';cx.textAlign='center';cx.fillText('AANVAL',mx,my-18);
+  const dx=ex-sx,dy=ey-sy,len=Math.hypot(dx,dy)||1,px=-dy/len,py=dx/len;
+  const color=battle.owner==='you'?'#9bd8ff':'#ffaaaa',wave=Math.sin(performance.now()*.009);
+  cx.save();cx.lineCap='round';cx.strokeStyle=color;cx.globalAlpha=.18;cx.lineWidth=17;cx.beginPath();cx.moveTo(sx,sy);cx.lineTo(ex,ey);cx.stroke();
+  cx.globalAlpha=.92;cx.lineWidth=3;cx.setLineDash([9,7]);cx.lineDashOffset=-performance.now()*.045;cx.beginPath();cx.moveTo(sx,sy);cx.lineTo(ex,ey);cx.stroke();cx.setLineDash([]);
+  for(let j=0;j<4;j++){
+   let q=Math.max(0,p-j*.065),curve=Math.sin(q*Math.PI)*Math.min(w,h)*.12,ux=sx+dx*q+px*curve,uy=sy+dy*q+py*curve;
+   cx.fillStyle=color;cx.beginPath();cx.arc(ux,uy,5.5-j*.5,0,Math.PI*2);cx.fill();cx.strokeStyle='#142333';cx.lineWidth=1.5;cx.stroke();
+   cx.fillStyle='rgba(255,255,255,.55)';cx.beginPath();cx.arc(ux-1.5,uy-1.5,1.5,0,Math.PI*2);cx.fill();
+  }
+  const curve=Math.sin(p*Math.PI)*Math.min(w,h)*.12,mx=sx+dx*p+px*curve,my=sy+dy*p+py*curve;
+  cx.save();cx.translate(mx,my);cx.rotate(Math.atan2(dy,dx));cx.fillStyle='#fff';cx.beginPath();cx.moveTo(12,0);cx.lineTo(-7,-8);cx.lineTo(-3,0);cx.lineTo(-7,8);cx.closePath();cx.fill();cx.restore();
+  const pulse=13+Math.sin(performance.now()*.012)*5;cx.strokeStyle=color;cx.globalAlpha=.95;cx.lineWidth=3;cx.beginPath();cx.arc(ex,ey,pulse,0,Math.PI*2);cx.stroke();
+  cx.globalAlpha=.35;cx.beginPath();cx.arc(ex,ey,pulse+7,0,Math.PI*2);cx.stroke();cx.globalAlpha=1;
+  cx.fillStyle='#fff';cx.font='bold 12px system-ui';cx.textAlign='center';cx.fillText('AANVAL · '+battle.amount+' TROEPEN',mx,my-20-wave*2);cx.restore();
  }
-}function render(){document.getElementById('gold').textContent=Math.floor(gold);document.getElementById('troops').textContent=Math.floor(cells.filter(c=>c.owner==='you').reduce((n,c)=>n+c.troops,0));document.getElementById('land').textContent=cells.filter(c=>c.owner==='you').length;let t=cells[selected];document.getElementById('info').innerHTML=t?'<div class="country">'+(t.building?({city:'Stad',factory:'Fabriek',port:'Haven'}[t.building]):'Gebied')+'</div><div class="muted">'+(t.owner==='you'?'Jouw rijk':t.owner==='ai'?'Rivalen':'Neutraal')+'</div><div class="tiles"><div class="tile"><small>Troepen</small><b>'+Math.floor(t.troops)+'</b></div><div class="tile"><small>Gebouw</small><b>'+(t.building||'Geen')+'</b></div></div>':'Selecteer een gebied.';draw()}
+ // Bewegende frontlijn tussen jouw rijk en rivalen.
+ cx.save();cx.lineCap='round';let pulse=.65+Math.sin(performance.now()*.006)*.2;
+ for(let i=0;i<cells.length;i++){
+  const t=cells[i],x=t.x*w,y=t.y*h;
+  for(const [nx,ny,vertical] of [[t.x+1,t.y,true],[t.x,t.y+1,false]]){
+   if(nx>=W||ny>=H)continue;
+   const other=cells[index(nx,ny)];
+   if(!((t.owner==='you'&&other.owner==='ai')||(t.owner==='ai'&&other.owner==='you')))continue;
+   const x1=vertical?x+w:x,x2=vertical?x+w:x+w,y1=vertical?y:y+h,y2=vertical?y+h:y+h;
+   cx.shadowColor='#ffc86b';cx.shadowBlur=10;cx.strokeStyle='#ffcf79';cx.globalAlpha=pulse;cx.lineWidth=4;
+   cx.setLineDash([7,4]);cx.lineDashOffset=-performance.now()*.025;cx.beginPath();cx.moveTo(x1,y1);cx.lineTo(x2,y2);cx.stroke();cx.setLineDash([]);cx.shadowBlur=0;
+   let q=(performance.now()*.00022+i*.31)%1,px=x1+(x2-x1)*q,py=y1+(y2-y1)*q;
+   cx.fillStyle='#fff4d6';cx.beginPath();cx.arc(px,py,2.4,0,Math.PI*2);cx.fill();
+  }
+ }
+ cx.restore();
+}function frontCount(){let n=0;for(let i=0;i<cells.length;i++){let t=cells[i];if(t.x<W-1){let r=cells[index(t.x+1,t.y)];if((t.owner==='you'&&r.owner==='ai')||(t.owner==='ai'&&r.owner==='you'))n++}if(t.y<H-1){let d=cells[index(t.x,t.y+1)];if((t.owner==='you'&&d.owner==='ai')||(t.owner==='ai'&&d.owner==='you'))n++}}return n}function render(){document.getElementById('gold').textContent=Math.floor(gold);document.getElementById('troops').textContent=Math.floor(cells.filter(c=>c.owner==='you').reduce((n,c)=>n+c.troops,0));document.getElementById('land').textContent=cells.filter(c=>c.owner==='you').length;document.getElementById('frontinfo').textContent='Frontlijnen · '+frontCount();let t=cells[selected];document.getElementById('info').innerHTML=t?'<div class="country">'+(t.building?({city:'Stad',factory:'Fabriek',port:'Haven'}[t.building]):'Gebied')+'</div><div class="muted">'+(t.owner==='you'?'Jouw rijk':t.owner==='ai'?'Rivalen':'Neutraal')+'</div><div class="tiles"><div class="tile"><small>Troepen</small><b>'+Math.floor(t.troops)+'</b></div><div class="tile"><small>Gebouw</small><b>'+(t.building||'Geen')+'</b></div></div>':'Selecteer een gebied.';draw()}
 function pick(i){if(!running||cells[i].owner==='water')return;if(selected>=0&&cells[selected].owner==='you'&&i!==selected&&around(selected).includes(i)){target=i;document.getElementById('mapinfo').textContent='Doel geselecteerd · klik op aanvallen / innemen';}else{selected=i;target=-1;document.getElementById('mapinfo').textContent='Geselecteerd gebied'}render()}
 cv.addEventListener('click',e=>{let r=cv.getBoundingClientRect(),x=(e.clientX-r.left)*cv.width/r.width,y=(e.clientY-r.top)*cv.height/r.height;let i=Math.floor(y/(cv.height/H))*W+Math.floor(x/(cv.width/W));if(i>=0&&i<cells.length)pick(i)});
 function beginBattle(fromIndex,toIndex,amount,owner){
- battle={from:fromIndex,to:toIndex,amount,owner,elapsed:0,duration:1150};
+ battle={from:fromIndex,to:toIndex,amount,owner,elapsed:0,duration:1650};
  note((owner==='you'?'Jouw troepen':'Rivalen')+' trekken op naar een aangrenzend gebied.');
 }
 function finishBattle(){
