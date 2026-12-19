@@ -5,22 +5,22 @@
 </style></head><body>
 <header><div class="brand">✦ FRONTWARS PLUS<small>REALTIME TERRITORY STRATEGY</small></div><div class="stats"><span>💰 <b id="gold">500</b></span><span>🛡️ <b id="troops">0</b></span><span>🌍 <b id="land">0</b> gebieden</span></div></header>
 <main><div class="top"><div><div class="tag">SINGLEPLAYER · PROTOTYPE 0.3</div><h1>Breid je rijk uit.</h1><p>Klik op een aangrenzend gebied om uit te breiden of aan te vallen. Bouw om je economie te laten groeien.</p></div><button id="pause">Ⅱ Pauzeren</button></div>
-<div class="layout"><section class="card"><div class="bar"><b>WERELDKAART</b><span id="frontinfo">Frontlijnen · 0</span><span id="mapinfo">Selecteer je eigen gebied</span></div><canvas id="map" class="map" width="1000" height="640"></canvas><div class="foot">Blauw = jij · Rood = rivalen · Geel = frontlinie · Grijs = neutraal · Donkerblauw = zee</div></section>
+<div class="layout"><section class="card"><div class="bar"><b>WERELDKAART</b><span id="frontinfo">Frontlijnen · 0</span><span id="mapinfo">Selecteer je eigen gebied</span></div><canvas id="map" class="map" width="2000" height="1500"></canvas><div class="foot">Blauw = jij · Rood = rivalen · Geel = frontlinie · Grijs = neutraal · Donkerblauw = zee</div></section>
 <aside class="side"><section class="card panel"><h3>GEBIED INFORMATIE</h3><div id="info" class="muted">Selecteer een gebied op de kaart.</div></section>
 <section class="card panel"><h3>LEGERS</h3><div class="muted">Hoeveel van je troepen stuur je op pad?</div><input id="ratio" class="range" type="range" min="10" max="100" step="5" value="60"><b id="ratioText">60%</b><div class="actions" style="margin-top:9px"><button id="send" class="wide primary">Gebied aanvallen / innemen</button><button id="recruit">＋ Troepen<br><small>100 goud</small></button><button id="upgrade">⬆ Gebouw<br><small>150 goud</small></button></div></section>
 <section class="card panel"><h3>BOUWEN</h3><div class="buildrow"><button id="city">🏙️ Stad<br><small>250 goud</small></button><button id="factory">🏭 Fabriek<br><small>200 goud</small></button><button id="port">⚓ Haven<br><small>200 goud</small></button></div><button id="save" style="margin-top:8px;width:100%">Opslaan</button></section>
 <section class="card panel"><h3>GEBEURTENISSEN</h3><div id="log" class="log"></div></section></aside></div></main>
 <div class="overlay" id="start"><div class="modal"><div class="tag">FRONTWARS PLUS</div><h1>Start een nieuwe match</h1><p>Begin met een klein gebied op een eigen wereldkaart. Breid uit, verzamel goud en bouw je rijk. Dit is een vroege singleplayer-prototype.</p><button class="primary" id="begin">Start match</button> <button id="resume">Verdergaan</button></div></div>
 <script>
-const W=25,H=16,cv=document.getElementById('map'),cx=cv.getContext('2d');let cells=[],selected=-1,target=-1,gold=500,paused=false,running=false,logs=[],last=0,aiClock=0,battle=null;
+const W=100,H=75,cv=document.getElementById('map'),cx=cv.getContext('2d');let cells=[],selected=-1,target=-1,gold=500,paused=false,running=false,logs=[],last=0,aiClock=0,battle=null;
 const names=['North','West','East','South','Central','River','Hill','Coast','Lake','Forest','Valley','Stone'];
-function landAt(x,y){let v=Math.sin(x*.48)+Math.cos(y*.55)+Math.sin((x+y)*.27);return !(v<-.95||((x<3||x>21)&&(y<2||y>13)&&((x+y)%3===0)))}
+function landAt(x,y){let v=Math.sin(x*.48)+Math.cos(y*.55)+Math.sin((x+y)*.27);return !(v<-.95||((x<12||x>87)&&(y<12||y>62)&&((x+y)%3===0)))}
 function index(x,y){return y*W+x}
 function around(i){let t=cells[i];return [[t.x-1,t.y],[t.x+1,t.y],[t.x,t.y-1],[t.x,t.y+1]].filter(([x,y])=>x>=0&&y>=0&&x<W&&y<H).map(([x,y])=>index(x,y)).filter(j=>cells[j].owner!=='water')}
 function makeMap(){cells=[];for(let y=0;y<H;y++)for(let x=0;x<W;x++){let owner=landAt(x,y)?'neutral':'water';cells.push({x,y,owner,troops:0,building:'',level:0})}
-let starts=[{x:3,y:7,owner:'you'},{x:20,y:7,owner:'ai'},{x:12,y:2,owner:'ai'},{x:12,y:13,owner:'ai'}];
+let starts=[{x:12,y:37,owner:'you'},{x:87,y:37,owner:'ai'},{x:50,y:12,owner:'ai'},{x:50,y:62,owner:'ai'}];
 for(let s of starts){let i=index(s.x,s.y);cells[i].owner=s.owner;cells[i].troops=s.owner==='you'?35:25;for(let [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){let x=s.x+dx,y=s.y+dy;if(x>=0&&x<W&&y>=0&&y<H&&cells[index(x,y)].owner!=='water'){cells[index(x,y)].owner=s.owner;cells[index(x,y)].troops=s.owner==='you'?8:6}}}
-cells[index(3,7)].building='city';cells[index(20,7)].building='city';selected=index(3,7)}
+cells[index(12,37)].building='city';cells[index(87,37)].building='city';selected=index(12,37)}
 function note(s){logs.unshift(s);logs=logs.slice(0,8);document.getElementById('log').innerHTML=logs.map(x=>'<div>'+x+'</div>').join('')}
 function draw(){
  let w=cv.width/W,h=cv.height/H;cx.clearRect(0,0,cv.width,cv.height);
@@ -137,7 +137,7 @@ function tick(now){
 function checkWin(){let aiCount=cells.filter(c=>c.owner==='ai').length,youCount=cells.filter(c=>c.owner==='you').length;if(!aiCount){note('Je hebt alle rivalen verslagen!');alert('Gewonnen!');running=false}else if(!youCount){note('Je rijk is verdwenen.');alert('Game over');running=false}}
 function start(){makeMap();gold=500;paused=false;running=true;battle=null;logs=[];target=-1;document.getElementById('start').classList.add('hidden');document.getElementById('pause').textContent='Ⅱ Pauzeren';note('Match gestart. Breid uit en bouw je economie.');render();last=performance.now()}
 function save(){localStorage.setItem('fwplus-realtime',JSON.stringify({cells,selected,gold,logs,battle}));note('Spel opgeslagen in deze browser.')}
-function resume(){try{let d=JSON.parse(localStorage.getItem('fwplus-realtime'));if(!d)throw 0;cells=d.cells;selected=d.selected;gold=d.gold;logs=d.logs||[];battle=d.battle||null;target=-1;running=true;paused=false;document.getElementById('start').classList.add('hidden');render();last=performance.now()}catch(e){alert('Geen opgeslagen match gevonden.')}}
+function resume(){try{let d=JSON.parse(localStorage.getItem('fwplus-realtime'));if(!d||!Array.isArray(d.cells)||d.cells.length!==W*H)throw 0;cells=d.cells;selected=d.selected;gold=d.gold;logs=d.logs||[];battle=d.battle||null;target=-1;running=true;paused=false;document.getElementById('start').classList.add('hidden');render();last=performance.now()}catch(e){alert('Geen opgeslagen match gevonden.')}}
 document.getElementById('begin').onclick=start;document.getElementById('resume').onclick=resume;document.getElementById('send').onclick=send;document.getElementById('recruit').onclick=recruit;document.getElementById('upgrade').onclick=upgrade;document.getElementById('city').onclick=()=>build('city',250);document.getElementById('factory').onclick=()=>build('factory',200);document.getElementById('port').onclick=()=>build('port',200);document.getElementById('save').onclick=save;document.getElementById('pause').onclick=()=>{paused=!paused;document.getElementById('pause').textContent=paused?'▶ Hervatten':'Ⅱ Pauzeren'};document.getElementById('ratio').oninput=e=>document.getElementById('ratioText').textContent=e.target.value+'%';
 makeMap();draw();requestAnimationFrame(tick);
 </script></body></html>
